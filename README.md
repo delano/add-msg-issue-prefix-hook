@@ -61,6 +61,25 @@ Customize where the issue key is inserted using regular expressions. The followi
         args: ["--insert-after", "^feat.?:|^fix.?:"]
 ```
 
+### Optional exclude pattern argument
+
+Exclude branches from issue key extraction using the --exclude-pattern argument. This is useful for automated branches that may contain patterns that look like issue numbers but aren't. The following example excludes branches starting with automated/, dependabot/, or renovate/:
+
+```yaml
+-   repo: https://github.com/avilaton/add-msg-issue-prefix-hook
+    rev: v0.0.8  # Use the ref you want to point at
+    hooks:
+    -   id: add-msg-issue-prefix
+        args:
+            - "--exclude-pattern"
+            - "^(automated|dependabot|renovate)/"
+```
+
+Common use cases:
+- Exclude bot-created branches: `--exclude-pattern "^(dependabot|renovate)/"`
+- Exclude automated tool branches: `--exclude-pattern "^automated/"`
+- Exclude temporary branches: `--exclude-pattern "^(tmp|temp)/"`
+
 ## Development
 
 To run tests:
