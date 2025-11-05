@@ -5,7 +5,7 @@ import re
 import subprocess
 
 
-def get_ticket_id_from_branch_name(pattern: re.Pattern, branch: str) -> str:
+def get_ticket_id_from_branch_name(pattern: re.Pattern, branch: str, exclude_pattern: re.Pattern = None) -> str:
     """
     Extracts the issue identifier from the branch name.
 
@@ -13,12 +13,17 @@ def get_ticket_id_from_branch_name(pattern: re.Pattern, branch: str) -> str:
     ----
         pattern (re.Pattern): pattern to match the issue identifier
         branch (str): branch name
+        exclude_pattern (re.Pattern): optional pattern to exclude branches from processing
 
     Returns
     -------
         str or None: issue identifier if found, None otherwise
 
     """
+
+    # Skip extraction if branch matches exclude pattern
+    if exclude_pattern and re.search(exclude_pattern, branch):
+        return None
 
     # use `search` instead `findall` as just the first match is needed
     # and `search` returns a match object which can handle groups better
@@ -101,6 +106,11 @@ def main():
         help="Regex pattern describing the issue key.",
     )
     parser.add_argument(
+        "-e",
+        "--exclude-pattern",
+        help="Regex pattern to exclude branches from issue key extraction.",
+    )
+    parser.add_argument(
         "-d",
         "--default",
         help="Default prefix if no issue is found",
@@ -112,6 +122,7 @@ def main():
     default = args.default
     insert_after = re.compile(args.insert_after)
     pattern = re.compile(args.pattern)
+    exclude_pattern = re.compile(args.exclude_pattern) if args.exclude_pattern else None
 
     branch = ""
     try:
@@ -121,7 +132,7 @@ def main():
     except Exception as e:
         print(e)
 
-    if result := get_ticket_id_from_branch_name(pattern, branch):
+    if result := get_ticket_id_from_branch_name(pattern, branch, exclude_pattern):
         issue_number = result.upper()
     else:
         issue_number = ""

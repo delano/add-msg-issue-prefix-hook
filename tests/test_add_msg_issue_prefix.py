@@ -73,6 +73,68 @@ def test_get_ticket_id_from_branch_name_basic_parametrized(
 
 
 @pytest.mark.parametrize(
+    "pattern, exclude_pattern, branch_name, expected_ticket_id",
+    [
+        (  # exclude automated branches with session IDs
+            r"[A-Z]{2,10}-\d+",
+            r"^automated/",
+            "automated/investigate-cors-csp-issues-011CUqK156JKVDtxNkCKY9uR",
+            None,
+        ),
+        (  # exclude automated branches with session IDs
+            r"[A-Z]{2,10}-\d+",
+            r"^automated/",
+            "automated/dynamic-page-titles-011CUpQfcCC8Mk9XBEVYwHQ2",
+            None,
+        ),
+        (  # exclude pattern doesn't match, extract normally
+            r"[A-Z]{2,10}-\d+",
+            r"^automated/",
+            "feature/PROJ-123-add-feature",
+            "PROJ-123",
+        ),
+        (  # no exclude pattern, extract normally even from automated branch
+            r"[A-Z]{2,10}-\d+",
+            None,
+            "automated/ISSUE-456-bugfix",
+            "ISSUE-456",
+        ),
+        (  # exclude multiple prefixes (e.g., bot-created branches)
+            r"[A-Z]{2,10}-\d+",
+            r"^(automated|dependabot|renovate)/",
+            "renovate/update-dependencies-DEPS-999",
+            None,
+        ),
+        (  # exclude pattern doesn't match multiple prefixes
+            r"[A-Z]{2,10}-\d+",
+            r"^(automated|dependabot|renovate)/",
+            "feature/TASK-789-new-feature",
+            "TASK-789",
+        ),
+    ],
+)
+def test_get_ticket_id_from_branch_name_with_exclude_pattern(
+    pattern, exclude_pattern, branch_name, expected_ticket_id
+):
+    """
+    Test the exclude pattern functionality.
+
+    Verifies that branches matching the exclude pattern return None,
+    while other branches are processed normally.
+    """
+    pattern_compiled = re.compile(pattern)
+    exclude_pattern_compiled = re.compile(exclude_pattern) if exclude_pattern else None
+
+    ticket_id = add_msg_issue_prefix.get_ticket_id_from_branch_name(
+        pattern=pattern_compiled, branch=branch_name, exclude_pattern=exclude_pattern_compiled
+    )
+    assert ticket_id == expected_ticket_id, (
+        f"Failed for pattern: {pattern}, exclude_pattern: {exclude_pattern}, "
+        f"branch_name: {branch_name}, expected: {expected_ticket_id}, got: {ticket_id}"
+    )
+
+
+@pytest.mark.parametrize(
     "pattern, branch_name, expected_ticket_id",
     [
         (  # two groups
@@ -116,4 +178,66 @@ def test_get_ticket_id_from_branch_name_using_regex_groups_parametrized(
     )
     assert ticket_id == expected_ticket_id, (
         f"Failed for pattern: {pattern}, branch_name: {branch_name}, getting wrong ticket_id: {ticket_id}"
+    )
+
+
+@pytest.mark.parametrize(
+    "pattern, exclude_pattern, branch_name, expected_ticket_id",
+    [
+        (  # exclude automated branches with session IDs
+            r"[A-Z]{2,10}-\d+",
+            r"^automated/",
+            "automated/investigate-cors-csp-issues-011CUqK156JKVDtxNkCKY9uR",
+            None,
+        ),
+        (  # exclude automated branches with session IDs
+            r"[A-Z]{2,10}-\d+",
+            r"^automated/",
+            "automated/dynamic-page-titles-011CUpQfcCC8Mk9XBEVYwHQ2",
+            None,
+        ),
+        (  # exclude pattern doesn't match, extract normally
+            r"[A-Z]{2,10}-\d+",
+            r"^automated/",
+            "feature/PROJ-123-add-feature",
+            "PROJ-123",
+        ),
+        (  # no exclude pattern, extract normally even from automated branch
+            r"[A-Z]{2,10}-\d+",
+            None,
+            "automated/ISSUE-456-bugfix",
+            "ISSUE-456",
+        ),
+        (  # exclude multiple prefixes (e.g., bot-created branches)
+            r"[A-Z]{2,10}-\d+",
+            r"^(automated|dependabot|renovate)/",
+            "renovate/update-dependencies-DEPS-999",
+            None,
+        ),
+        (  # exclude pattern doesn't match multiple prefixes
+            r"[A-Z]{2,10}-\d+",
+            r"^(automated|dependabot|renovate)/",
+            "feature/TASK-789-new-feature",
+            "TASK-789",
+        ),
+    ],
+)
+def test_get_ticket_id_from_branch_name_with_exclude_pattern(
+    pattern, exclude_pattern, branch_name, expected_ticket_id
+):
+    """
+    Test the exclude pattern functionality.
+
+    Verifies that branches matching the exclude pattern return None,
+    while other branches are processed normally.
+    """
+    pattern_compiled = re.compile(pattern)
+    exclude_pattern_compiled = re.compile(exclude_pattern) if exclude_pattern else None
+
+    ticket_id = add_msg_issue_prefix.get_ticket_id_from_branch_name(
+        pattern=pattern_compiled, branch=branch_name, exclude_pattern=exclude_pattern_compiled
+    )
+    assert ticket_id == expected_ticket_id, (
+        f"Failed for pattern: {pattern}, exclude_pattern: {exclude_pattern}, "
+        f"branch_name: {branch_name}, expected: {expected_ticket_id}, got: {ticket_id}"
     )
