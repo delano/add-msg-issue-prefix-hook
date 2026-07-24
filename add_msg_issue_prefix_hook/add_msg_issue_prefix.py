@@ -29,8 +29,15 @@ def get_ticket_id_from_branch_name(pattern: re.Pattern, branch: str, exclude_pat
     # and `search` returns a match object which can handle groups better
     match = re.search(pattern, branch)
 
-    # return the entire match (from arbitrary number of groups)
-    return match.group(0) if match else None
+    if not match:
+        return None
+
+    # Prefer an explicit `id` capture group when the pattern defines one. This
+    # lets a pattern strip a fixed prefix it must still match — e.g.
+    # `issue-(?P<id>[0-9]+)` extracts `1234` from `issue-1234` rather than the
+    # whole `issue-1234`. Patterns without an `id` group keep the previous
+    # behaviour of returning the entire match.
+    return match.groupdict().get("id") or match.group(0)
 
 
 def modify_commit_message(content: str, issue_number: str, insert_after: re.Pattern) -> str:
@@ -106,6 +113,13 @@ def main():
         help="Regex pattern describing the issue key.",
     )
     parser.add_argument(
+        "--tag-pattern",
+        help="Regex pattern for detecting an already-present tag in the commit "
+        "subject (to avoid double-prefixing on reword). Defaults to --pattern. "
+        "Supply this when --pattern is tuned for branch names (e.g. anchored on "
+        "'/') and would not match the emitted tag in the subject.",
+    )
+    parser.add_argument(
         "-e",
         "--exclude-pattern",
         help="Regex pattern to exclude branches from issue key extraction.",
@@ -122,6 +136,8 @@ def main():
     default = args.default
     insert_after = re.compile(args.insert_after)
     pattern = re.compile(args.pattern)
+    # Tag detection reuses --pattern unless a dedicated --tag-pattern is given.
+    tag_pattern = args.tag_pattern if args.tag_pattern is not None else args.pattern
     exclude_pattern = re.compile(args.exclude_pattern) if args.exclude_pattern else None
 
     branch = ""
@@ -140,7 +156,7 @@ def main():
     with open(commit_msg_filepath, "r+") as f:
         content = f.read()
         content_subject = content.split("\n", maxsplit=1)[0].strip()
-        tag_present = has_tag(content_subject, template, args.pattern)
+        tag_present = has_tag(content_subject, template, tag_pattern)
         f.seek(0, 0)
         if issue_number and not tag_present:
             prefix = template.format(issue_number)

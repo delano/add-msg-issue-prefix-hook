@@ -241,3 +241,84 @@ def test_get_ticket_id_from_branch_name_with_exclude_pattern(
         f"Failed for pattern: {pattern}, exclude_pattern: {exclude_pattern}, "
         f"branch_name: {branch_name}, expected: {expected_ticket_id}, got: {ticket_id}"
     )
+
+
+# --- fork additions: named `id` group extraction + separate tag pattern -------
+
+# The onetimesecret branch-extraction pattern (see .pre-commit-config.yaml).
+OTS_PATTERN = (
+    r"(?:^|(?<=/))(?:issue-(?P<id>[0-9]{1,5})|i18n(?=/)|"
+    r"[A-Za-z][A-Za-z0-9]{1,11}-[0-9]{1,5}|[0-9]{2,5})(?![0-9])"
+)
+# The onetimesecret tag-detection pattern used by has_tag().
+OTS_TAG_PATTERN = r"[A-Za-z0-9][A-Za-z0-9._-]*"
+
+
+@pytest.mark.parametrize(
+    "branch_name, expected_ticket_id",
+    [
+        # real issue references — preserved
+        ("feature/3840-sso-linking", "3840"),
+        ("fix/regression-3884", "regression-3884"),
+        ("issue-1234-do-thing", "1234"),        # `issue-` prefix stripped via `id` group
+        ("fix/issue-42-thing", "42"),
+        ("i18n/de_AT-drain", "i18n"),
+        # version / encoding tokens — must NOT be mistaken for issue IDs
+        ("fix/tailwind-v4-button-cursor", None),
+        ("fix/utf8-sanitizer", None),
+        ("feat/oauth2-pkce", None),
+        ("chore/sha256-mig", None),
+        ("feat/py311-bump", None),
+        ("fix/s3-upload", None),
+        ("rel/0.26.2", None),
+    ],
+)
+def test_ots_branch_extraction(branch_name, expected_ticket_id):
+    """The onetimesecret pattern extracts real issue IDs and ignores version tokens."""
+    ticket_id = add_msg_issue_prefix.get_ticket_id_from_branch_name(
+        pattern=re.compile(OTS_PATTERN), branch=branch_name
+    )
+    assert ticket_id == expected_ticket_id, (
+        f"branch {branch_name!r}: expected {expected_ticket_id!r}, got {ticket_id!r}"
+    )
+
+
+def test_named_id_group_takes_precedence():
+    """A matched `id` group is returned in place of the whole match."""
+    result = add_msg_issue_prefix.get_ticket_id_from_branch_name(
+        pattern=re.compile(r"issue-(?P<id>[0-9]+)"), branch="issue-99-x"
+    )
+    assert result == "99"
+
+
+def test_unmatched_id_group_falls_back_to_whole_match():
+    """When the `id` group is present but does not participate, group(0) is used."""
+    result = add_msg_issue_prefix.get_ticket_id_from_branch_name(
+        pattern=re.compile(r"(?:issue-(?P<id>[0-9]+)|(?:BUG-[0-9]+))"),
+        branch="feature/BUG-7",
+    )
+    assert result == "BUG-7"
+
+
+@pytest.mark.parametrize(
+    "subject, expected",
+    [
+        ("[#3891] Fix hook", True),
+        ("[#I18N] Update locales", True),          # regression: was undetected before --tag-pattern
+        ("[#REGRESSION-3884] fix thing", True),
+        ("[#1234] issue branch", True),
+        ("Plain subject with no tag", False),
+    ],
+)
+def test_has_tag_with_ots_tag_pattern(subject, expected):
+    """The dedicated tag pattern detects every emitted [#...] tag, incl. [#I18N]."""
+    assert add_msg_issue_prefix.has_tag(subject, "[#{}]", OTS_TAG_PATTERN) is expected
+
+
+def test_i18n_double_prefix_regression():
+    """[#I18N] is NOT detected by the branch pattern but IS by the tag pattern."""
+    # Branch pattern (with the trailing-slash i18n rule) misses the subject tag...
+    assert add_msg_issue_prefix.has_tag("[#I18N] x", "[#{}]", OTS_PATTERN) is False
+    # ...which is exactly why a separate tag pattern is required to stop reword
+    # from double-prefixing i18n commits.
+    assert add_msg_issue_prefix.has_tag("[#I18N] x", "[#{}]", OTS_TAG_PATTERN) is True
